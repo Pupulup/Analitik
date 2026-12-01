@@ -6,6 +6,7 @@ on:
       - master
       - feature/android-app
       - feature/player-profile-guides-v1
+      - feature/guides-skillbuild-draft-ui
   pull_request:
     branches:
       - master
