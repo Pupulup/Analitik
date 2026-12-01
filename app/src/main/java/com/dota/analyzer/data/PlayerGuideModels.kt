@@ -72,3 +72,35 @@ data class HeroGuideData(
     val lateItems: List<GuideItem>,
     val hardMatchups: List<GuideMatchup>
 )
+
+
+data class HeroMatchRow(
+    @SerializedName("match_id") val matchId: Long = 0,
+    @SerializedName("hero_id") val heroId: Int = 0
+)
+
+data class AbilityConstant(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("dname") val displayName: String? = null,
+    @SerializedName("img") val image: String? = null,
+    @SerializedName("desc") val description: String? = null
+)
+
+data class GuideSkillPick(
+    val level: Int,
+    val abilityId: Int,
+    val key: String,
+    val name: String,
+    val image: String?,
+    val picks: Int,
+    val sampleSize: Int
+) {
+    val pickRate: Double
+        get() = if (sampleSize == 0) 0.0 else picks * 100.0 / sampleSize
+)
+
+data class GuideDraftItem(
+    val item: GuideItem,
+    val reason: String,
+    val enemyNames: List<String>
+)
