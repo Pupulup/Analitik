@@ -1,6 +1,8 @@
 package com.dota.analyzer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -9,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -165,6 +168,8 @@ fun HeroGuidesScreen() {
     var selectedHero by remember { mutableStateOf<HeroStat?>(null) }
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var enemyQuery by remember { mutableStateOf("") }
+    var selectedEnemyIds by remember { mutableStateOf<List<Int>>(emptyList()) }
     var guide by remember { mutableStateOf<HeroGuideData?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -182,11 +187,87 @@ fun HeroGuidesScreen() {
             Text("БИБЛИОТЕКА ГАЙДОВ", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             Text("Сборки и матчапы", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
-            Box {
-                OutlinedTextField(value = query, onValueChange = { query = it; expanded = true }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Найти героя") })
-                DropdownMenu(expanded = expanded && query.isNotBlank(), onDismissRequest = { expanded = false }) {
-                    heroes.filter { it.localizedName.contains(query, true) }.take(8).forEach { hero ->
-                        DropdownMenuItem(text = { Text(hero.localizedName) }, onClick = { selectedHero = hero; query = hero.localizedName; expanded = false })
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    selectedHero = null
+                    expanded = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Найти героя") }
+            )
+            val heroSuggestions = if (query.isBlank()) emptyList() else
+                heroes.filter { it.localizedName.contains(query.trim(), true) }.take(6)
+            if (expanded && heroSuggestions.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = InsightPanel), shape = RoundedCornerShape(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        heroSuggestions.forEach { hero ->
+                            TextButton(
+                                onClick = {
+                                    selectedHero = hero
+                                    query = hero.localizedName
+                                    expanded = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    AsyncImage(
+                                        model = hero.img,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(30.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(hero.localizedName, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("ПИК ПРОТИВНИКА", color = InsightAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = enemyQuery,
+                onValueChange = { enemyQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Добавить героя противника (до 5)") }
+            )
+            val enemySuggestions = if (enemyQuery.isBlank()) emptyList() else
+                heroes.filter { it.id !in selectedEnemyIds && it.localizedName.contains(enemyQuery.trim(), true) }.take(5)
+            if (enemySuggestions.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = InsightPanel), shape = RoundedCornerShape(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        enemySuggestions.forEach { enemy ->
+                            TextButton(
+                                enabled = selectedEnemyIds.size < 5,
+                                onClick = {
+                                    selectedEnemyIds = selectedEnemyIds + enemy.id
+                                    enemyQuery = ""
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    AsyncImage(model = enemy.img, contentDescription = null, modifier = Modifier.size(28.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(enemy.localizedName, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedEnemyIds.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    selectedEnemyIds.mapNotNull { id -> heroes.firstOrNull { it.id == id } }.forEach { enemy ->
+                        FilterChip(
+                            selected = true,
+                            onClick = { selectedEnemyIds = selectedEnemyIds - enemy.id },
+                            label = { Text(enemy.localizedName, fontSize = 10.sp) }
+                        )
                     }
                 }
             }
@@ -196,7 +277,7 @@ fun HeroGuidesScreen() {
                 scope.launch {
                     loading = true
                     error = null
-                    try { guide = repository.getHeroGuide(hero.id, heroes, items) }
+                    try { guide = repository.getHeroGuide(hero.id, heroes, items, selectedEnemyIds) }
                     catch (e: Exception) { error = "Ошибка загрузки гайда: " + (e.message ?: e.javaClass.simpleName) }
                     finally { loading = false }
                 }
@@ -239,6 +320,68 @@ private fun HeroGuideResults(guide: HeroGuideData) {
         }
         item {
             InsightCard {
+                Text("РЕКОМЕНДУЕМАЯ ПРОКАЧКА", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Порядок рассчитан по фактическим апгрейдам в последних матчах героя. Для каждого уровня показан самый частый выбор.",
+                    color = InsightMuted, fontSize = 10.sp
+                )
+                if (guide.skillBuild.isEmpty()) {
+                    Text("В публичных матчах не удалось получить достаточную историю прокачки.", color = InsightMuted, fontSize = 11.sp)
+                } else {
+                    Text("Выборка: ${guide.skillSampleMatches} матчей с данными прокачки", color = InsightMuted, fontSize = 9.sp)
+                    Spacer(Modifier.height(8.dp))
+                    guide.skillBuild.forEach { skill ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(skill.level.toString(), color = InsightAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp))
+                            AsyncImage(
+                                model = skill.image,
+                                contentDescription = skill.name,
+                                modifier = Modifier.size(34.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(skill.name, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${skill.picks} из ${skill.sampleSize} выборов", color = InsightMuted, fontSize = 9.sp)
+                            }
+                            Text(String.format(Locale.US, "%.0f%%", skill.pickRate), color = InsightAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            InsightCard {
+                Text("ПРЕДМЕТЫ ПОД ПИК", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (guide.draftItems.isEmpty()) {
+                    Text("Выбери героев противника выше и нажми «Открыть гайд», чтобы получить ситуационный список предметов.", color = InsightMuted, fontSize = 10.sp)
+                } else {
+                    Text("Подбор учитывает роли выбранных противников и предметы, которые герой реально покупает. Это тактическая подсказка, а не измеренный винрейт предмета против конкретного героя.", color = InsightMuted, fontSize = 10.sp)
+                    guide.draftItems.forEach { candidate ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(
+                                model = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/${candidate.item.key}.png",
+                                contentDescription = candidate.item.name,
+                                modifier = Modifier.size(42.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(candidate.item.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(candidate.reason, color = InsightMuted, fontSize = 9.sp)
+                                Text("Против: ${candidate.enemyNames.joinToString()}", color = InsightMuted, fontSize = 9.sp)
+                            }
+                            Text(candidate.item.matches.toString(), color = InsightAccent, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            InsightCard {
                 Text("СЛОЖНЫЕ МАТЧАПЫ", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (guide.hardMatchups.isEmpty()) Text("Недостаточно данных.", color = InsightMuted, fontSize = 11.sp)
                 guide.hardMatchups.take(8).forEach { row ->
@@ -263,9 +406,16 @@ private fun GuideItems(title: String, rows: List<GuideItem>) {
     if (rows.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
         Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        rows.take(6).forEachIndexed { index, item ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text((index + 1).toString() + ". " + item.name, color = Color.White, fontSize = 10.sp)
+        rows.take(8).forEachIndexed { index, item ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/items/${item.key}.png",
+                    contentDescription = item.name,
+                    modifier = Modifier.size(34.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Spacer(Modifier.width(8.dp))
+                Text((index + 1).toString() + ". " + item.name, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
                 Text(item.matches.toString(), color = InsightMuted, fontSize = 9.sp)
             }
         }
