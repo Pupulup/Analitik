@@ -386,7 +386,7 @@ private fun HeroGuideResults(guide: HeroGuideData) {
                 if (guide.hardMatchups.isEmpty()) Text("Недостаточно данных.", color = InsightMuted, fontSize = 11.sp)
                 guide.hardMatchups.take(8).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val matchupHero = guideHeroImage(row.heroId)
+                        val matchupHero = row.image
                         if (matchupHero != null) {
                             AsyncImage(model = matchupHero, contentDescription = row.heroName, modifier = Modifier.size(34.dp), contentScale = ContentScale.Crop)
                             Spacer(Modifier.width(8.dp))
