@@ -39,7 +39,8 @@ data class HeroStat(
     @SerializedName("id") val id: Int = 0,
     @SerializedName("localized_name") val localizedName: String = "",
     @SerializedName("img") val img: String? = null,
-    @SerializedName("1_pick") val pickCount: Int? = null
+    @SerializedName("1_pick") val pickCount: Int? = null,
+    @SerializedName("roles") val roles: List<String> = emptyList()
 )
 
 data class ItemConstant(
@@ -70,7 +71,10 @@ data class HeroGuideData(
     val earlyItems: List<GuideItem>,
     val midItems: List<GuideItem>,
     val lateItems: List<GuideItem>,
-    val hardMatchups: List<GuideMatchup>
+    val hardMatchups: List<GuideMatchup>,
+    val skillBuild: List<GuideSkillPick> = emptyList(),
+    val skillSampleMatches: Int = 0,
+    val draftItems: List<GuideDraftItem> = emptyList()
 )
 
 
