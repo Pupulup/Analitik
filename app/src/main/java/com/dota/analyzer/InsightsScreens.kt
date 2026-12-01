@@ -281,7 +281,7 @@ fun HeroGuidesScreen() {
                     catch (e: Exception) { error = "Ошибка загрузки гайда: " + (e.message ?: e.javaClass.simpleName) }
                     finally { loading = false }
                 }
-            }) { Text("Открыть гайд") }
+            }) { Text(if (guide == null) "Открыть гайд" else "Обновить гайд") }
         }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = InsightAccent) }
@@ -385,17 +385,16 @@ private fun HeroGuideResults(guide: HeroGuideData) {
                 Text("СЛОЖНЫЕ МАТЧАПЫ", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (guide.hardMatchups.isEmpty()) Text("Недостаточно данных.", color = InsightMuted, fontSize = 11.sp)
                 guide.hardMatchups.take(8).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.heroName, color = Color.White, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val matchupHero = guideHeroImage(row.heroId)
+                        if (matchupHero != null) {
+                            AsyncImage(model = matchupHero, contentDescription = row.heroName, modifier = Modifier.size(34.dp), contentScale = ContentScale.Crop)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(row.heroName, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
                         Text(String.format(Locale.US, "%.1f%% · %d игр", row.winRate, row.games), color = Color(0xFFE58A8A), fontSize = 10.sp)
                     }
                 }
-            }
-        }
-        item {
-            InsightCard {
-                Text("ПРОКАЧКА И ТАЛАНТЫ", color = InsightAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("Эти данные в старой версии получались через STRATZ GraphQL с серверным API-ключом. Встраивать такой ключ в APK небезопасно; для восстановления прокачки и талантов потребуется защищённый backend endpoint.", color = InsightMuted, fontSize = 10.sp)
             }
         }
     }
