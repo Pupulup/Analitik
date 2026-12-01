@@ -29,6 +29,15 @@ interface OpenDotaApi {
     @GET("api/heroes/{heroId}/matchups")
     suspend fun getHeroMatchups(@Path("heroId") heroId: Int): List<HeroMatchup>
 
+    @GET("api/heroes/{heroId}/matches")
+    suspend fun getHeroRecentMatches(
+        @Path("heroId") heroId: Int,
+        @Query("limit") limit: Int = 12
+    ): List<HeroMatchRow>
+
+    @GET("api/constants/abilities")
+    suspend fun getAbilityConstants(): Map<String, AbilityConstant>
+
     @GET("api/constants/items")
     suspend fun getItemConstants(): Map<String, ItemConstant>
 }
