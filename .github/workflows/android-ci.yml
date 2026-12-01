@@ -11,6 +11,7 @@ on:
     branches:
       - master
       - feature/android-app
+      - feature/player-profile-guides-v1
 
 jobs:
   build:
