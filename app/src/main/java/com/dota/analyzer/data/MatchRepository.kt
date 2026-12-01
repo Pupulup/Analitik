@@ -176,7 +176,7 @@ class MatchRepository {
 
         val difficult = matchups.filter { it.gamesPlayed >= 20 }.mapNotNull { row ->
             val name = heroNames[row.heroId] ?: return@mapNotNull null
-            GuideMatchup(name, row.gamesPlayed, row.wins * 100.0 / row.gamesPlayed)
+            GuideMatchup(row.heroId, name, row.gamesPlayed, row.wins * 100.0 / row.gamesPlayed)
         }.sortedBy { it.winRate }.take(10)
 
         // Build a level-by-level skill order from real public match records.
