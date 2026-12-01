@@ -58,6 +58,7 @@ data class Player(
     @SerializedName("xp_t") val xpTimeline: List<Int>? = null,
     @SerializedName("lh_t") val lastHitsTimeline: List<Int>? = null,
     @SerializedName("purchase_log") val purchaseLog: List<PurchaseEvent>? = null,
+    @SerializedName("ability_upgrades") val abilityUpgrades: List<AbilityUpgrade> = emptyList(),
     @SerializedName("kills_log") val killsLog: List<KillEvent>? = null
 ) {
     val isRadiant: Boolean get() = playerSlot < 128
@@ -107,4 +108,11 @@ data class WardEvent(
     @SerializedName("x") val x: Int? = null,
     @SerializedName("y") val y: Int? = null,
     @SerializedName("key") val key: String = ""
+)
+
+
+data class AbilityUpgrade(
+    @SerializedName("ability") val abilityId: Int = 0,
+    @SerializedName("time") val time: Int = 0,
+    @SerializedName("level") val level: Int = 0
 )

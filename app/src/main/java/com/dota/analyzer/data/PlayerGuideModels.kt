@@ -39,7 +39,8 @@ data class HeroStat(
     @SerializedName("id") val id: Int = 0,
     @SerializedName("localized_name") val localizedName: String = "",
     @SerializedName("img") val img: String? = null,
-    @SerializedName("1_pick") val pickCount: Int? = null
+    @SerializedName("1_pick") val pickCount: Int? = null,
+    @SerializedName("roles") val roles: List<String> = emptyList()
 )
 
 data class ItemConstant(
@@ -62,7 +63,7 @@ data class HeroMatchup(
 
 data class GuideItem(val key: String, val name: String, val matches: Int)
 
-data class GuideMatchup(val heroName: String, val games: Int, val winRate: Double)
+data class GuideMatchup(val heroId: Int, val heroName: String, val image: String?, val games: Int, val winRate: Double)
 
 data class HeroGuideData(
     val hero: HeroStat,
@@ -70,5 +71,40 @@ data class HeroGuideData(
     val earlyItems: List<GuideItem>,
     val midItems: List<GuideItem>,
     val lateItems: List<GuideItem>,
-    val hardMatchups: List<GuideMatchup>
+    val hardMatchups: List<GuideMatchup>,
+    val skillBuild: List<GuideSkillPick> = emptyList(),
+    val skillSampleMatches: Int = 0,
+    val draftItems: List<GuideDraftItem> = emptyList()
+)
+
+
+data class HeroMatchRow(
+    @SerializedName("match_id") val matchId: Long = 0,
+    @SerializedName("hero_id") val heroId: Int = 0
+)
+
+data class AbilityConstant(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("dname") val displayName: String? = null,
+    @SerializedName("img") val image: String? = null,
+    @SerializedName("desc") val description: String? = null
+)
+
+data class GuideSkillPick(
+    val level: Int,
+    val abilityId: Int,
+    val key: String,
+    val name: String,
+    val image: String?,
+    val picks: Int,
+    val sampleSize: Int
+) {
+    val pickRate: Double
+        get() = if (sampleSize == 0) 0.0 else picks * 100.0 / sampleSize
+)
+
+data class GuideDraftItem(
+    val item: GuideItem,
+    val reason: String,
+    val enemyNames: List<String>
 )

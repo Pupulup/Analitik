@@ -12,6 +12,9 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 class MatchRepository {
     @Volatile
@@ -145,7 +148,8 @@ class MatchRepository {
     suspend fun getHeroGuide(
         heroId: Int,
         heroes: List<HeroStat>,
-        itemConstants: Map<String, ItemConstant>
+        itemConstants: Map<String, ItemConstant>,
+        enemyHeroIds: List<Int> = emptyList()
     ): HeroGuideData {
         require(heroId > 0) { "Некорректный ID героя." }
         val hero = heroes.firstOrNull { it.id == heroId }
@@ -157,37 +161,93 @@ class MatchRepository {
         val heroNames = heroes.associate { it.id to it.localizedName }
 
         fun buildItems(values: Map<String, Int>): List<GuideItem> =
-            values.entries
-                .filter { it.value > 0 }
-                .sortedByDescending { it.value }
-                .take(10)
+            values.entries.filter { it.value > 0 }
+                .sortedByDescending { it.value }.take(12)
                 .map { entry ->
-                    val name = itemConstants[entry.key]?.displayName
-                        ?.takeIf { it.isNotBlank() }
+                    val name = itemConstants[entry.key]?.displayName?.takeIf { it.isNotBlank() }
                         ?: entry.key.replace('_', ' ').replaceFirstChar { it.uppercase() }
                     GuideItem(entry.key, name, entry.value)
                 }
 
-        val difficult = matchups
-            .filter { it.gamesPlayed >= 20 }
-            .mapNotNull { row ->
-                val name = heroNames[row.heroId] ?: return@mapNotNull null
-                GuideMatchup(
-                    heroName = name,
-                    games = row.gamesPlayed,
-                    winRate = row.wins * 100.0 / row.gamesPlayed
-                )
+        val startItems = buildItems(popularity.startGameItems)
+        val earlyItems = buildItems(popularity.earlyGameItems)
+        val midItems = buildItems(popularity.midGameItems)
+        val lateItems = buildItems(popularity.lateGameItems)
+
+        val difficult = matchups.filter { it.gamesPlayed >= 20 }.mapNotNull { row ->
+            val name = heroNames[row.heroId] ?: return@mapNotNull null
+            GuideMatchup(row.heroId, name, heroes.firstOrNull { it.id == row.heroId }?.img, row.gamesPlayed, row.wins * 100.0 / row.gamesPlayed)
+        }.sortedBy { it.winRate }.take(10)
+
+        // Build a level-by-level skill order from real public match records.
+        val recentRows = runCatching { api.getHeroRecentMatches(heroId, 12) }.getOrDefault(emptyList())
+            .filter { it.matchId > 0 }.distinctBy { it.matchId }.take(12)
+        val matchDetails = coroutineScope {
+            recentRows.map { row -> async { runCatching { api.getMatch(row.matchId) }.getOrNull() } }
+                .awaitAll().filterNotNull()
+        }
+        val samplePlayers = matchDetails.flatMap { it.players }
+            .filter { it.heroId == heroId && it.abilityUpgrades.isNotEmpty() }
+        val abilityConstants = runCatching { api.getAbilityConstants() }.getOrDefault(emptyMap())
+        val abilityById = abilityConstants.entries.mapNotNull { (key, value) ->
+            value.id?.let { id -> id to (key to value) }
+        }.toMap()
+
+        val skillBuild = (1..25).mapNotNull { level ->
+            val levelUpgrades = samplePlayers.mapNotNull { player ->
+                player.abilityUpgrades.firstOrNull { it.level == level && it.abilityId > 0 }
             }
-            .sortedBy { it.winRate }
-            .take(10)
+            if (levelUpgrades.isEmpty()) return@mapNotNull null
+            val mostPicked = levelUpgrades.groupingBy { it.abilityId }.eachCount()
+                .maxByOrNull { it.value } ?: return@mapNotNull null
+            val (key, constant) = abilityById[mostPicked.key] ?: return@mapNotNull null
+            val image = constant.image?.takeIf { it.isNotBlank() }?.let {
+                when {
+                    it.startsWith("http", true) -> it
+                    it.startsWith("/") -> "https://cdn.cloudflare.steamstatic.com$it"
+                    else -> "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/abilities/$key.png"
+                }
+            } ?: "https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/abilities/$key.png"
+            GuideSkillPick(
+                level, mostPicked.key, key,
+                constant.displayName?.takeIf { it.isNotBlank() }
+                    ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                image, mostPicked.value, levelUpgrades.size
+            )
+        }
+
+        // Role-based item shortlist: suggestions are heuristics, not measured item-vs-hero win rates.
+        val selectedEnemies = heroes.filter { it.id in enemyHeroIds }
+        val itemPool = (earlyItems + midItems + lateItems).distinctBy { it.key }
+        val roleRules = listOf(
+            Triple(setOf("Nuker"), setOf("black_king_bar", "pipe", "hood_of_defiance", "eternal_shroud", "mage_slayer", "glimmer_cape"), "Защита от магического урона"),
+            Triple(setOf("Disabler", "Initiator"), setOf("black_king_bar", "manta", "lotus_orb", "aeon_disk", "linkens_sphere", "force_staff"), "Ответ на контроль и инициацию"),
+            Triple(setOf("Carry", "Durable"), setOf("spirit_vessel", "skadi", "shivas_guard", "assault", "heavens_halberd", "silver_edge"), "Предметы против плотных героев и керри"),
+            Triple(setOf("Escape"), setOf("nullifier", "orchid", "bloodthorn", "rod_of_atos", "abyssal_blade"), "Помощь против мобильности и ухода")
+        )
+        val draftItems = if (selectedEnemies.isEmpty()) emptyList() else {
+            val candidates = linkedMapOf<String, Pair<GuideItem, MutableSet<String>>>()
+            selectedEnemies.forEach { enemy ->
+                roleRules.filter { rule -> enemy.roles.any { it in rule.first } }.forEach { rule ->
+                    itemPool.filter { item -> item.key in rule.second }.forEach { item ->
+                        val entry = candidates.getOrPut(item.key) { item to linkedSetOf() }
+                        entry.second.add("${enemy.localizedName}: ${rule.third}")
+                    }
+                }
+            }
+            candidates.values.map { (item, reasons) ->
+                GuideDraftItem(
+                    item = item,
+                    reason = reasons.map { it.substringAfter(": ") }.distinct().joinToString(" · "),
+                    enemyNames = reasons.map { it.substringBefore(": ") }.distinct()
+                )
+            }.sortedWith(compareByDescending<GuideDraftItem> { it.enemyNames.size }.thenByDescending { it.item.matches })
+                .take(10)
+        }
 
         return HeroGuideData(
-            hero = hero,
-            startItems = buildItems(popularity.startGameItems),
-            earlyItems = buildItems(popularity.earlyGameItems),
-            midItems = buildItems(popularity.midGameItems),
-            lateItems = buildItems(popularity.lateGameItems),
-            hardMatchups = difficult
+            hero, startItems, earlyItems, midItems, lateItems, difficult,
+            skillBuild, samplePlayers.size, draftItems
         )
     }
 }
