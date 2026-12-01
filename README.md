@@ -21,3 +21,12 @@ Open the project root in Android Studio (JDK 17), allow Gradle sync, then run th
 The Android branch currently requests match details and hero names from the public OpenDota API. Optional fields are displayed only when the API supplies them; missing values are not treated as negative performance. The contribution index is a heuristic comparison among players in one match, not an official Valve rating or a validated skill metric. Lane role is shown as lane metadata and is not treated as a guaranteed player position.
 
 No API key or user secret is embedded in the application. Ability progression and talent recommendations from the previous STRATZ-backed guide implementation require a protected backend endpoint; the Android app does not embed a STRATZ key.
+
+
+### Расширенные гайды героев
+
+- Прокачка способностей строится по фактическим апгрейдам в последних публичных матчах героя; у каждого уровня отображаются самый частый выбор и размер выборки.
+- Сборки предметов сопровождаются изображениями предметов.
+- Можно выбрать до пяти героев противника и получить ситуационный список предметов на основе ролей противников и реальных покупок героя.
+- Подбор предметов под драфт является тактической эвристикой, а не статистикой винрейта конкретного предмета против конкретного героя.
+- Поиск героя использует встроенный список предложений вместо всплывающего меню, чтобы не закрывать экранную клавиатуру во время ввода.
