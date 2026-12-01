@@ -63,7 +63,7 @@ data class HeroMatchup(
 
 data class GuideItem(val key: String, val name: String, val matches: Int)
 
-data class GuideMatchup(val heroId: Int, val heroName: String, val games: Int, val winRate: Double)
+data class GuideMatchup(val heroId: Int, val heroName: String, val image: String?, val games: Int, val winRate: Double)
 
 data class HeroGuideData(
     val hero: HeroStat,
